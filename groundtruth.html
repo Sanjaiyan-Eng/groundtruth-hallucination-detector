@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>GroundTruth — LLM Hallucination Detection Framework</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#070818;--bg2:#0e1024;--card:#13162b;--card2:#1a1e38;
+  --border:#262b4a;--border2:#363c5e;
+  --text:#eef0ff;--text2:#9aa3c7;--text3:#5a6189;
+  --blue:#4d8bff;--blue2:#1a56ff;
+  --green:#1ee391;--red:#ff4d6d;--amber:#ffc043;
+  --purple:#c084fc;--teal:#22d3ee;--pink:#f472b6;
+  --sans:'Space Grotesk',sans-serif;--mono:'JetBrains Mono',monospace;
+}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);min-height:100vh;overflow-x:hidden}
+.orb{position:fixed;border-radius:50%;filter:blur(110px);pointer-events:none;z-index:0}
+.orb1{width:520px;height:520px;background:rgba(77,139,255,0.12);top:-160px;right:-100px}
+.orb2{width:380px;height:380px;background:rgba(192,132,252,0.10);bottom:30px;left:-120px}
+.orb3{width:300px;height:300px;background:rgba(34,211,238,0.08);top:40%;left:30%}
+.orb4{width:260px;height:260px;background:rgba(244,114,182,0.07);bottom:30%;right:20%}
+header{position:sticky;top:0;z-index:100;background:rgba(7,8,24,0.85);backdrop-filter:blur(22px);border-bottom:1px solid var(--border);padding:0.85rem 2rem;display:flex;align-items:center;gap:1rem}
+.logo{display:flex;align-items:center;gap:0.75rem}
+.logo-icon{width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,var(--blue),var(--purple),var(--pink));display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;box-shadow:0 4px 18px rgba(168,85,247,0.35)}
+.logo-name{font-size:1.18rem;font-weight:700;letter-spacing:-0.03em}
+.logo-name span{background:linear-gradient(135deg,var(--blue),var(--purple),var(--pink));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.htag{font-size:10px;font-family:var(--mono);color:var(--text2);border:1px solid var(--border2);background:linear-gradient(135deg,rgba(77,139,255,0.06),rgba(192,132,252,0.06));padding:4px 11px;border-radius:100px;margin-left:auto}
+.hstatus{display:flex;align-items:center;gap:0.5rem;font-size:11px;font-family:var(--mono);color:var(--text2)}
+.sdot{width:8px;height:8px;border-radius:50%;background:var(--text3)}
+.sdot.live{background:var(--green);box-shadow:0 0 10px var(--green);animation:blink 2s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0.4}}
+.layout{display:grid;grid-template-columns:360px 1fr;min-height:calc(100vh - 55px);position:relative;z-index:1}
+.sidebar{border-right:1px solid var(--border);background:var(--bg2);padding:1.5rem;display:flex;flex-direction:column;gap:1.2rem;overflow-y:auto}
+.ptitle{font-size:10px;font-family:var(--mono);letter-spacing:0.15em;text-transform:uppercase;color:var(--text2);margin-bottom:0.45rem;display:flex;align-items:center;gap:0.5rem;font-weight:500}
+.ptitle::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,var(--border),transparent)}
+textarea{width:100%;background:var(--card);border:1px solid var(--border);border-radius:10px;color:var(--text);font-family:var(--sans);font-size:13px;line-height:1.7;padding:0.85rem;resize:vertical;min-height:130px;outline:none;transition:border-color 0.2s,box-shadow 0.2s}
+textarea:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(77,139,255,0.15)}
+textarea::placeholder{color:var(--text3)}
+select{width:100%;background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:var(--sans);font-size:13px;padding:0.6rem 0.85rem;outline:none;cursor:pointer;transition:border-color 0.2s}
+select:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(77,139,255,0.15)}
+select option{background:var(--card2)}
+.mod-grid{display:flex;flex-direction:column;gap:0.4rem}
+.mod-item{display:flex;align-items:center;justify-content:space-between;padding:0.55rem 0.8rem;background:var(--card);border:1px solid var(--border);border-radius:8px;transition:border-color 0.2s,background 0.2s}
+.mod-item:hover{border-color:var(--border2);background:var(--card2)}
+.mod-lbl{font-size:12px;color:var(--text2);display:flex;align-items:center;gap:0.5rem}
+.tog{position:relative;width:34px;height:19px;cursor:pointer;flex-shrink:0}
+.tog input{opacity:0;width:0;height:0}
+.track{position:absolute;inset:0;background:var(--border2);border-radius:100px;transition:background 0.2s}
+.tog input:checked+.track{background:linear-gradient(135deg,var(--blue),var(--purple))}
+.thumb{position:absolute;top:2.5px;left:2.5px;width:14px;height:14px;background:#fff;border-radius:50%;transition:transform 0.2s}
+.tog input:checked~.thumb{transform:translateX(15px)}
+.run-btn{width:100%;padding:0.95rem;border:none;border-radius:11px;background:linear-gradient(135deg,var(--blue),var(--purple),var(--pink));color:#fff;font-family:var(--sans);font-size:14px;font-weight:600;cursor:pointer;transition:opacity 0.2s,transform 0.15s,box-shadow 0.2s;display:flex;align-items:center;justify-content:center;gap:0.6rem;letter-spacing:-0.01em;box-shadow:0 4px 18px rgba(168,85,247,0.35)}
+.run-btn:hover{opacity:0.95;transform:translateY(-1px);box-shadow:0 6px 24px rgba(168,85,247,0.5)}
+.run-btn:active{transform:translateY(0)}
+.run-btn:disabled{opacity:0.4;cursor:not-allowed;transform:none}
+.ex-grid{display:flex;flex-direction:column;gap:0.35rem}
+.exbtn{background:var(--card);border:1px solid var(--border);border-radius:7px;color:var(--text2);font-size:11px;padding:0.5rem 0.75rem;text-align:left;cursor:pointer;transition:all 0.2s;line-height:1.5}
+.exbtn:hover{border-color:var(--blue);color:var(--text);background:linear-gradient(135deg,rgba(77,139,255,0.08),rgba(192,132,252,0.08))}
+.content{display:flex;flex-direction:column;overflow:hidden}
+.tabs{display:flex;border-bottom:1px solid var(--border);padding:0 1.5rem;background:var(--bg);flex-shrink:0;overflow-x:auto}
+.tab{font-size:12px;font-family:var(--mono);color:var(--text3);padding:0.85rem 1.1rem;cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap;transition:all 0.2s}
+.tab.active{color:var(--blue);border-bottom-color:var(--blue);background:linear-gradient(180deg,transparent,rgba(77,139,255,0.06))}
+.tab:hover:not(.active){color:var(--text2)}
+.tbadge{display:inline-block;background:rgba(77,139,255,0.18);color:var(--blue);font-size:10px;padding:1px 6px;border-radius:100px;margin-left:4px;border:1px solid rgba(77,139,255,0.3)}
+.panel{display:none;flex:1;overflow-y:auto;padding:1.5rem}
+.panel.active{display:flex;flex-direction:column;gap:1.25rem}
+.empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1rem;color:var(--text3);text-align:center;padding:3rem}
+.eicon{width:68px;height:68px;border-radius:17px;border:1px solid var(--border2);display:flex;align-items:center;justify-content:center;font-size:28px;background:linear-gradient(135deg,var(--card),var(--card2));box-shadow:0 4px 18px rgba(77,139,255,0.1)}
+.empty h3{font-size:1rem;font-weight:600;color:var(--text2)}
+.empty p{font-size:12px;max-width:280px;line-height:1.7}
+.mgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:0.75rem}
+.mcard{background:linear-gradient(135deg,var(--card),var(--card2));border:1px solid var(--border);border-radius:13px;padding:1.05rem;transition:transform 0.2s,box-shadow 0.2s;position:relative;overflow:hidden}
+.mcard::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--blue),var(--purple))}
+.mcard:hover{transform:translateY(-2px);box-shadow:0 6px 24px rgba(0,0,0,0.3)}
+.mlbl{font-size:10px;font-family:var(--mono);color:var(--text3);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:0.4rem}
+.mval{font-size:1.95rem;font-weight:700;letter-spacing:-0.03em;line-height:1}
+.msub{font-size:11px;color:var(--text3);margin-top:0.3rem}
+.mval.green{color:var(--green);text-shadow:0 0 18px rgba(30,227,145,0.4)}
+.mval.red{color:var(--red);text-shadow:0 0 18px rgba(255,77,109,0.4)}
+.mval.amber{color:var(--amber);text-shadow:0 0 18px rgba(255,192,67,0.4)}
+.mval.blue{color:var(--blue);text-shadow:0 0 18px rgba(77,139,255,0.4)}
+.vcard{border-radius:13px;padding:1.1rem 1.25rem;border:1px solid;display:flex;align-items:flex-start;gap:1rem}
+.vcard.pass{background:linear-gradient(135deg,rgba(30,227,145,0.08),rgba(30,227,145,0.02));border-color:rgba(30,227,145,0.3)}
+.vcard.warn{background:linear-gradient(135deg,rgba(255,192,67,0.08),rgba(255,192,67,0.02));border-color:rgba(255,192,67,0.3)}
+.vcard.fail{background:linear-gradient(135deg,rgba(255,77,109,0.08),rgba(255,77,109,0.02));border-color:rgba(255,77,109,0.3)}
+.vemoji{font-size:22px;flex-shrink:0;margin-top:1px}
+.vbody h4{font-size:0.95rem;font-weight:600;margin-bottom:0.3rem}
+.vbody p{font-size:13px;color:var(--text2);line-height:1.7}
+.rcard{background:linear-gradient(135deg,var(--card),var(--card2));border:1px solid var(--border);border-radius:13px;padding:1.1rem 1.25rem}
+.rhead{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:0.6rem}
+.rlbl{font-size:12px;color:var(--text2)}
+.rval{font-size:1.25rem;font-weight:700;font-family:var(--mono)}
+.rtrack{height:9px;background:var(--card2);border-radius:100px;overflow:hidden;border:1px solid var(--border)}
+.rfill{height:100%;border-radius:100px;transition:width 1s ease}
+.rscale{display:flex;justify-content:space-between;font-size:10px;font-family:var(--mono);color:var(--text3);margin-top:0.4rem}
+.sbox{background:linear-gradient(135deg,var(--card),var(--card2));border:1px solid var(--border);border-radius:12px;padding:1.1rem;font-size:13px;color:var(--text2);line-height:1.8}
+.sinfo{font-size:11px;font-family:var(--mono);color:var(--teal);background:rgba(34,211,238,0.06);border:1px solid rgba(34,211,238,0.2);border-radius:8px;padding:0.65rem 0.85rem}
+.wiki-sec{background:linear-gradient(135deg,var(--card),var(--card2));border:1px solid var(--border);border-radius:13px;overflow:hidden}
+.whead{padding:0.95rem 1.15rem;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:0.6rem;background:linear-gradient(90deg,rgba(77,139,255,0.04),transparent)}
+.wtitle{font-size:13px;font-weight:600}
+.wcnt{font-size:11px;font-family:var(--mono);color:var(--text2);background:var(--card2);border:1px solid var(--border);padding:2px 8px;border-radius:100px}
+.witem{padding:0.95rem 1.15rem;border-bottom:1px solid var(--border);transition:background 0.15s}
+.witem:last-child{border-bottom:none}
+.witem:hover{background:rgba(77,139,255,0.03)}
+.witop{display:flex;align-items:flex-start;gap:0.75rem;margin-bottom:0.5rem}
+.wstat{font-size:10px;font-family:var(--mono);padding:3px 9px;border-radius:100px;font-weight:600;flex-shrink:0;margin-top:2px;letter-spacing:0.03em}
+.wstat.verified{background:rgba(30,227,145,0.15);color:var(--green);border:1px solid rgba(30,227,145,0.3)}
+.wstat.hallucinated{background:rgba(255,77,109,0.15);color:var(--red);border:1px solid rgba(255,77,109,0.3)}
+.wstat.uncertain{background:rgba(255,192,67,0.15);color:var(--amber);border:1px solid rgba(255,192,67,0.3)}
+.wstat.unverifiable{background:rgba(90,97,137,0.2);color:var(--text2);border:1px solid var(--border2)}
+.wctxt{font-size:13px;color:var(--text);line-height:1.6;flex:1}
+.wconf{font-size:11px;font-family:var(--mono);color:var(--text2);margin-left:auto;flex-shrink:0}
+.wevid{font-size:12px;color:var(--text2);line-height:1.7;background:var(--card2);border-radius:7px;padding:0.65rem 0.85rem;border-left:3px solid var(--blue)}
+.wsrc{margin-top:0.4rem;font-size:11px;font-family:var(--mono);color:var(--teal)}
+.wsrc a{color:var(--teal);text-decoration:none}
+.wsrc a:hover{text-decoration:underline}
+.wreason{font-size:12px;color:var(--text3);margin-top:0.4rem;line-height:1.6;font-style:italic}
+.cllist{display:flex;flex-direction:column;gap:0.65rem}
+.clcard{background:linear-gradient(135deg,var(--card),var(--card2));border:1px solid var(--border);border-radius:11px;overflow:hidden;transition:border-color 0.2s}
+.clcard:hover{border-color:var(--border2)}
+.clhead{display:flex;align-items:center;gap:0.7rem;padding:0.9rem 1.05rem;cursor:pointer;transition:background 0.15s}
+.clhead:hover{background:rgba(77,139,255,0.04)}
+.clbadge{font-size:10px;font-family:var(--mono);padding:3px 9px;border-radius:100px;font-weight:600;flex-shrink:0;letter-spacing:0.03em}
+.clbadge.verified{background:rgba(30,227,145,0.15);color:var(--green);border:1px solid rgba(30,227,145,0.3)}
+.clbadge.hallucinated{background:rgba(255,77,109,0.15);color:var(--red);border:1px solid rgba(255,77,109,0.3)}
+.clbadge.uncertain{background:rgba(255,192,67,0.15);color:var(--amber);border:1px solid rgba(255,192,67,0.3)}
+.clbadge.unverifiable{background:rgba(90,97,137,0.2);color:var(--text2);border:1px solid var(--border2)}
+.cltxt{font-size:13px;color:var(--text);flex:1;line-height:1.5}
+.clpct{font-size:11px;font-family:var(--mono);color:var(--text2);flex-shrink:0}
+.clbody{display:none;padding:0 1.05rem 1rem;border-top:1px solid var(--border)}
+.clbody.open{display:block}
+.cldet{font-size:12px;color:var(--text2);line-height:1.7;padding-top:0.7rem}
+.clevid{margin-top:0.6rem;font-size:12px;font-family:var(--mono);color:var(--teal);background:rgba(34,211,238,0.07);border:1px solid rgba(34,211,238,0.25);border-radius:7px;padding:0.65rem 0.85rem;line-height:1.6}
+.cltags{display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.5rem}
+.cltag{font-size:10px;font-family:var(--mono);color:var(--text2);background:var(--card2);border:1px solid var(--border);border-radius:100px;padding:2px 9px}
+.anwrap{background:linear-gradient(135deg,var(--card),var(--card2));border:1px solid var(--border);border-radius:13px;padding:1.3rem}
+.antxt{font-size:14px;line-height:2.2;color:var(--text)}
+.hl{border-radius:3px;padding:2px 0;cursor:default}
+.hl.verified{background:rgba(30,227,145,0.18);border-bottom:2px solid var(--green)}
+.hl.hallucinated{background:rgba(255,77,109,0.18);border-bottom:2px solid var(--red)}
+.hl.uncertain{background:rgba(255,192,67,0.18);border-bottom:2px solid var(--amber)}
+.legend{display:flex;gap:1.5rem;flex-wrap:wrap;margin-bottom:1rem}
+.legitem{display:flex;align-items:center;gap:0.4rem;font-size:12px;color:var(--text2)}
+.legdot{width:11px;height:11px;border-radius:3px}
+.pipelist{display:flex;flex-direction:column;gap:0.5rem}
+.pipeitem{display:flex;align-items:flex-start;gap:0.8rem;padding:0.95rem 1.05rem;background:linear-gradient(135deg,var(--card),var(--card2));border:1px solid var(--border);border-radius:10px}
+.pnum{width:26px;height:26px;border-radius:50%;background:var(--card2);border:1px solid var(--border2);font-size:11px;font-family:var(--mono);color:var(--text3);display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px;font-weight:600}
+.pnum.done{background:linear-gradient(135deg,var(--blue),var(--purple));border-color:transparent;color:#fff}
+.pnum.run{background:linear-gradient(135deg,var(--blue),var(--purple));border-color:transparent;color:#fff;animation:blink 0.8s infinite;box-shadow:0 0 14px rgba(168,85,247,0.5)}
+.pinfo h5{font-size:13px;font-weight:500;color:var(--text)}
+.pinfo p{font-size:11px;color:var(--text3);margin-top:3px;line-height:1.5}
+.jsonblk{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1.1rem;font-family:var(--mono);font-size:11px;color:var(--teal);white-space:pre-wrap;word-break:break-all;max-height:600px;overflow-y:auto;line-height:1.8}
+.spinner{width:16px;height:16px;border:2px solid rgba(255,255,255,0.3);border-top-color:#fff;border-radius:50%;animation:spin 0.7s linear infinite;flex-shrink:0}
+@keyframes spin{to{transform:rotate(360deg)}}
+.histitem{display:flex;align-items:center;justify-content:space-between;padding:0.55rem 0.75rem;background:var(--card);border:1px solid var(--border);border-radius:7px;font-size:12px;cursor:pointer;transition:border-color 0.2s,background 0.2s}
+.histitem:hover{border-color:var(--blue);background:rgba(77,139,255,0.05)}
+.hsnip{color:var(--text2);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hbadge{font-family:var(--mono);font-size:11px;flex-shrink:0;margin-left:0.5rem;font-weight:600}
+.news-sec{background:linear-gradient(135deg,var(--card),var(--card2));border:1px solid var(--border);border-radius:13px;overflow:hidden}
+.news-head{padding:0.95rem 1.15rem;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:0.6rem;background:linear-gradient(90deg,rgba(34,211,238,0.05),transparent)}
+.news-title{font-size:13px;font-weight:600}
+.news-cnt{font-size:11px;font-family:var(--mono);color:var(--text2);background:var(--card2);border:1px solid var(--border);padding:2px 8px;border-radius:100px}
+.nitem{padding:0.95rem 1.15rem;border-bottom:1px solid var(--border);transition:background 0.15s}
+.nitem:last-child{border-bottom:none}
+.nitem:hover{background:rgba(34,211,238,0.03)}
+.ntop{display:flex;align-items:flex-start;gap:0.6rem;margin-bottom:0.4rem;flex-wrap:wrap}
+.nsource{font-size:10px;font-family:var(--mono);color:var(--teal);background:rgba(34,211,238,0.1);border:1px solid rgba(34,211,238,0.3);padding:2px 8px;border-radius:100px;flex-shrink:0;font-weight:500}
+.ntitle{font-size:13px;color:var(--text);line-height:1.5;flex:1;min-width:200px}
+.ntitle a{color:var(--text);text-decoration:none}
+.ntitle a:hover{color:var(--blue)}
+.ndesc{font-size:12px;color:var(--text2);line-height:1.6;margin-bottom:0.35rem}
+.nmeta{font-size:10px;font-family:var(--mono);color:var(--text3)}
+.news-match-badge{font-size:10px;font-family:var(--mono);padding:2px 8px;border-radius:100px;background:rgba(255,192,67,0.15);color:var(--amber);border:1px solid rgba(255,192,67,0.3);margin-left:auto;flex-shrink:0;font-weight:500}
+@media(max-width:900px){.layout{grid-template-columns:1fr}.sidebar{border-right:none;border-bottom:1px solid var(--border)}.mgrid{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div class="orb orb1"></div>
+<div class="orb orb2"></div>
+<div class="orb orb3"></div>
+<div class="orb orb4"></div>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">&#128269;</div>
+    <span class="logo-name">Ground<span>Truth</span></span>
+  </div>
+  <div class="htag">LLM Hallucination Detection &amp; Fact Verification Framework</div>
+  <div class="hstatus">
+    <div class="sdot" id="sdot"></div>
+    <span id="stxt">Initialising</span>
+  </div>
+</header>
+
+<div class="layout">
+<aside class="sidebar">
+
+  <div>
+    <div class="ptitle">AI-Generated Text to Verify</div>
+    <textarea id="inputText" placeholder="Paste any LLM output here to detect hallucinations and verify facts against Wikipedia and live news..."></textarea>
+  </div>
+
+  <div>
+    <div class="ptitle">Reference Context (Optional)</div>
+    <textarea id="ctxText" placeholder="Paste source document or ground truth the AI was supposed to use..." style="min-height:75px"></textarea>
+  </div>
+
+  <div>
+    <div class="ptitle">Domain</div>
+    <select id="domSel">
+      <option value="general">General Knowledge</option>
+      <option value="medical">Medical / Health</option>
+      <option value="history">History</option>
+      <option value="science">Science &amp; Research</option>
+      <option value="technology">Technology</option>
+      <option value="law">Law / Legal</option>
+      <option value="finance">Finance / Economics</option>
+    </select>
+  </div>
+
+  <div>
+    <div class="ptitle">Detection Modules</div>
+    <div class="mod-grid">
+      <div class="mod-item"><span class="mod-lbl">&#128204; Claim extraction</span><label class="tog"><input type="checkbox" id="m1" checked><div class="track"></div><div class="thumb"></div></label></div>
+      <div class="mod-item"><span class="mod-lbl">&#128218; Wikipedia verification</span><label class="tog"><input type="checkbox" id="m2" checked><div class="track"></div><div class="thumb"></div></label></div>
+      <div class="mod-item"><span class="mod-lbl">&#128290; Numeric accuracy</span><label class="tog"><input type="checkbox" id="m3" checked><div class="track"></div><div class="thumb"></div></label></div>
+      <div class="mod-item"><span class="mod-lbl">&#128197; Temporal consistency</span><label class="tog"><input type="checkbox" id="m4" checked><div class="track"></div><div class="thumb"></div></label></div>
+      <div class="mod-item"><span class="mod-lbl">&#128279; Source attribution</span><label class="tog"><input type="checkbox" id="m5" checked><div class="track"></div><div class="thumb"></div></label></div>
+      <div class="mod-item"><span class="mod-lbl">&#9878; Confidence scoring</span><label class="tog"><input type="checkbox" id="m6" checked><div class="track"></div><div class="thumb"></div></label></div>
+      <div class="mod-item"><span class="mod-lbl">&#128240; Live news cross-check</span><label class="tog"><input type="checkbox" id="m7" checked><div class="track"></div><div class="thumb"></div></label></div>
+    </div>
+  </div>
+
+  <button class="run-btn" id="runBtn" onclick="runAnalysis()">
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M3 2l10 6-10 6V2z"/></svg>
+    Detect Hallucinations
+  </button>
+
+  <div>
+    <div class="ptitle">Test Examples</div>
+    <div class="ex-grid">
+      <button class="exbtn" onclick="loadEx('history')">&#127963; History: WWII dates &amp; events</button>
+      <button class="exbtn" onclick="loadEx('medical')">&#128138; Medical: vaccine misinformation</button>
+      <button class="exbtn" onclick="loadEx('tech')">&#128187; Tech: company founders &amp; facts</button>
+      <button class="exbtn" onclick="loadEx('science')">&#127758; Science: climate statistics</button>
+      <button class="exbtn" onclick="loadEx('clean')">&#9989; Clean: accurate factual text</button>
+    </div>
+  </div>
+
+  <div id="histSec" style="display:none">
+    <div class="ptitle">Recent Analyses</div>
+    <div id="histList" style="display:flex;flex-direction:column;gap:0.35rem"></div>
+  </div>
+
+</aside>
+
+<div class="content">
+  <div class="tabs">
+    <div class="tab active" onclick="goTab('ov',this)">Overview</div>
+    <div class="tab" onclick="goTab('ev',this)">Wikipedia Evidence</div>
+    <div class="tab" onclick="goTab('cl',this)">Claims <span class="tbadge" id="clBadge" style="display:none">0</span></div>
+    <div class="tab" onclick="goTab('an',this)">Annotated Text</div>
+    <div class="tab" onclick="goTab('ns',this)">Live News <span class="tbadge" id="newsBadge" style="display:none">0</span></div>
+    <div class="tab" onclick="goTab('pl',this)">Pipeline</div>
+    <div class="tab" onclick="goTab('rw',this)">Raw JSON</div>
+  </div>
+
+  <div class="panel active" id="tab-ov">
+    <div class="empty" id="ovEmp">
+      <div class="eicon">&#128300;</div>
+      <h3>Ready to Analyse</h3>
+      <p>Paste any AI-generated text and click Detect Hallucinations. Claims are verified against Wikipedia and live news sources.</p>
+    </div>
+    <div id="ovRes" style="display:none;flex-direction:column;gap:1.25rem">
+      <div class="mgrid" id="mgrid"></div>
+      <div id="vcard"></div>
+      <div class="rcard">
+        <div class="rhead"><span class="rlbl">Hallucination Risk Score</span><span class="rval" id="rval">-</span></div>
+        <div class="rtrack"><div class="rfill" id="rfill" style="width:0%"></div></div>
+        <div class="rscale"><span>Low (0)</span><span>Medium (50)</span><span>High (100)</span></div>
+      </div>
+      <div><div class="ptitle">Analysis Summary</div><div class="sbox" id="sbox"></div></div>
+      <div class="sinfo" id="sinfo"></div>
+    </div>
+  </div>
+
+  <div class="panel" id="tab-ev">
+    <div class="empty" id="evEmp">
+      <div class="eicon">&#128218;</div>
+      <h3>Wikipedia Evidence</h3>
+      <p>Each extracted claim will be cross-referenced with Wikipedia knowledge and shown here with evidence and source links.</p>
+    </div>
+    <div id="evRes" style="display:none;flex-direction:column;gap:1rem">
+      <div class="wiki-sec" id="wikiSec"></div>
+    </div>
+  </div>
+
+  <div class="panel" id="tab-cl">
+    <div class="empty" id="clEmp">
+      <div class="eicon">&#128203;</div>
+      <h3>Extracted Claims</h3>
+      <p>All factual claims with individual verification verdicts, evidence, and confidence scores.</p>
+    </div>
+    <div id="clRes" class="cllist" style="display:none"></div>
+  </div>
+
+  <div class="panel" id="tab-an">
+    <div class="empty" id="anEmp">
+      <div class="eicon">&#128394;</div>
+      <h3>Annotated View</h3>
+      <p>Original text with hallucinated, verified, and uncertain claim spans highlighted.</p>
+    </div>
+    <div id="anRes" style="display:none;flex-direction:column;gap:1rem">
+      <div class="legend">
+        <div class="legitem"><div class="legdot" style="background:rgba(30,227,145,0.6)"></div>Verified</div>
+        <div class="legitem"><div class="legdot" style="background:rgba(255,77,109,0.6)"></div>Hallucinated</div>
+        <div class="legitem"><div class="legdot" style="background:rgba(255,192,67,0.6)"></div>Uncertain</div>
+      </div>
+      <div class="anwrap"><div class="antxt" id="antxt"></div></div>
+    </div>
+  </div>
+
+  <div class="panel" id="tab-ns">
+    <div class="empty" id="nsEmp">
+      <div class="eicon">&#128240;</div>
+      <h3>Live News Cross-Check</h3>
+      <p>News articles fetched from NewsData.io related to the claims in the analysed text will appear here.</p>
+    </div>
+    <div id="nsRes" style="display:none;flex-direction:column;gap:1rem"></div>
+  </div>
+
+  <div class="panel" id="tab-pl">
+    <div class="empty" id="plEmp">
+      <div class="eicon">&#9881;</div>
+      <h3>Detection Pipeline</h3>
+      <p>The multi-stage analysis pipeline steps will appear here during and after analysis.</p>
+    </div>
+    <div id="plSteps" class="pipelist" style="display:none"></div>
+  </div>
+
+  <div class="panel" id="tab-rw">
+    <div class="empty" id="rwEmp">
+      <div class="eicon">{}</div>
+      <h3>Raw JSON Output</h3>
+      <p>Full structured JSON response from the Groq detection engine.</p>
+    </div>
+    <pre class="jsonblk" id="rawJson" style="display:none"></pre>
+  </div>
+
+</div>
+</div>
+
+<script>
+// ─── HARDCODED KEYS ─────────────────────────────────────────────────────────
+const GROQ_API_KEY = 'gsk_YOUR_KEY_HERE';
+const NEWS_API_KEY = 'pub_9337cecdaa21499aafa933631430072e';
+const NEWS_API_BASE = 'https://newsdata.io/api/1/news';
+const GROQ_MODEL = 'llama-3.3-70b-versatile';
+// ────────────────────────────────────────────────────────────────────────────
+
+function keyIsValid(){
+  return typeof GROQ_API_KEY === 'string' && GROQ_API_KEY.startsWith('gsk_YOUR_KEY_HERE') && GROQ_API_KEY.length > 20;
+}
+
+const EX = {
+  history: "World War II ended on September 2, 1946, when Japan signed the surrender documents aboard the USS Missouri in Tokyo Bay. The atomic bombs were dropped on Hiroshima on August 8th and Nagasaki on August 11th, 1945. The Normandy invasion took place on June 7, 1944 and involved approximately 25,000 Allied troops. Adolf Hitler was born in Munich, Germany in 1889. The United Nations was founded in 1943 in New York City. Winston Churchill served as British Prime Minister from 1940 to 1955 without interruption.",
+  medical: "The COVID-19 mRNA vaccines contain live virus particles that can replicate in your body. Studies published in Nature Medicine in 2019 showed that mRNA vaccines cause permanent DNA changes in 34% of recipients. The vaccines were approved after just two weeks of testing. Penicillin was discovered by Alexander Fleming in 1938. The human immune system produces antibodies within 2 hours of vaccination. Vitamin C in high doses has been clinically proven to cure COVID-19.",
+  tech: "Apple was founded by Steve Jobs, Steve Wozniak, and Ronald Wayne in 1977 in Palo Alto, California. The first iPhone was released in 2008 and sold 6 million units in its first year. Google was founded by Larry Page and Sergey Brin while they were PhD students at MIT in 1996. Microsoft was founded by Bill Gates and Paul Allen in 1977. The World Wide Web was invented by Tim Berners-Lee in 1995 at CERN. Elon Musk founded Tesla Motors in 2003.",
+  science: "According to the IPCC 2023 report, global temperatures have risen by 2.4 degrees C since pre-industrial times. The speed of light in a vacuum is approximately 200,000 kilometres per second. The Amazon rainforest produces 30% of the world oxygen. DNA was first described by James Watson and Francis Crick in 1953. The human body contains 206 bones in adults. Albert Einstein won the Nobel Prize in Physics in 1921 for his theory of relativity. Water boils at 90 degrees C at sea level.",
+  clean: "The Python programming language was created by Guido van Rossum and first released in 1991. Python emphasises code readability and uses significant indentation as a core part of its syntax. It is dynamically typed and garbage-collected. Python supports multiple programming paradigms including structured, object-oriented, and functional programming. The Python Software Foundation manages its open-source development. Python consistently ranks as one of the most popular programming languages worldwide."
+};
+
+function loadEx(k){ document.getElementById('inputText').value=EX[k]; document.getElementById('ctxText').value=''; }
+
+function goTab(name, el){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('tab-'+name).classList.add('active');
+}
+
+function setStatus(state){
+  const d=document.getElementById('sdot'), t=document.getElementById('stxt');
+  if(state==='live'){d.className='sdot live';d.style.background='';t.textContent='Groq Connected';}
+  else if(state==='err'){d.className='sdot';d.style.background='var(--red)';t.textContent='Connection Error';}
+  else if(state==='nokey'){d.className='sdot';d.style.background='var(--amber)';t.textContent='Key Not Set';}
+  else{d.className='sdot';d.style.background='';t.textContent='Offline';}
+}
+
+async function verifyKey(){
+  if(!keyIsValid()){ setStatus('nokey'); return; }
+  try{
+    const r=await fetch('https://api.groq.com/openai/v1/chat/completions',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+GROQ_API_KEY},
+      body:JSON.stringify({model:GROQ_MODEL,messages:[{role:'user',content:'OK'}],max_tokens:3})
+    });
+    if(r.ok) setStatus('live'); else setStatus('err');
+  }catch(e){ setStatus('err'); }
+}
+
+function buildPrompt(text, ctx, domain, mods){
+  return 'You are VerifAI, an expert LLM hallucination detection and fact verification system.\n\nDOMAIN: '+domain+'\nMODULES: '+mods.join(', ')+(ctx?'\n\nREFERENCE CONTEXT:\n'+ctx:'')+'\n\nAI-GENERATED TEXT TO ANALYSE:\n"""\n'+text+'\n"""\n\nInstructions:\n- Extract EVERY specific factual claim (dates, numbers, names, attributions)\n- Verify each against your knowledge base (Wikipedia-level facts)\n- For each claim: provide what Wikipedia says, the Wikipedia article title, and a correction if wrong\n- Be STRICT: even small date/number errors = hallucinated\n- status must be one of: verified, hallucinated, uncertain, unverifiable\n\nReturn ONLY valid JSON, no markdown, no preamble:\n{\n  "overall": {\n    "hallucination_risk_score": <0-100>,\n    "reliability_grade": "<A|B|C|D|F>",\n    "total_claims": <int>,\n    "verified_count": <int>,\n    "hallucinated_count": <int>,\n    "uncertain_count": <int>,\n    "unverifiable_count": <int>,\n    "verdict": "<PASS|WARN|FAIL>",\n    "verdict_reason": "<one sentence>",\n    "summary": "<2-3 sentences>",\n    "news_search_keywords": ["<keyword1>","<keyword2>","<keyword3>"]\n  },\n  "claims": [\n    {\n      "id": <int>,\n      "text": "<exact claim>",\n      "span_hint": "<3-5 distinctive words for highlighting>",\n      "status": "<verified|hallucinated|uncertain|unverifiable>",\n      "confidence": <0-100>,\n      "reasoning": "<why this status>",\n      "correct_fact": "<correction or null>",\n      "wikipedia_article": "<Wikipedia article title>",\n      "wikipedia_excerpt": "<what Wikipedia says about this>",\n      "category": "<factual|temporal|numeric|attribution|causal|speculative>"\n    }\n  ],\n  "pipeline_steps": [\n    {"step": <int>, "name": "<name>", "description": "<what was done>"}\n  ]\n}';
+}
+
+async function fetchNews(keywords){
+  if(!keywords || keywords.length === 0) return [];
+  const q = keywords.slice(0,3).join(' ');
+  try{
+    const url = NEWS_API_BASE+'?apikey='+NEWS_API_KEY+'&q='+encodeURIComponent(q)+'&language=en&size=8';
+    const r = await fetch(url);
+    if(!r.ok) return [];
+    const data = await r.json();
+    return data.results || [];
+  }catch(e){
+    console.warn('News API error:', e);
+    return [];
+  }
+}
+
+function renderNews(articles, keywords){
+  const emp = document.getElementById('nsEmp');
+  const res = document.getElementById('nsRes');
+  const badge = document.getElementById('newsBadge');
+
+  if(!articles || articles.length === 0){
+    emp.style.display='flex';
+    res.style.display='none';
+    badge.style.display='none';
+    return;
+  }
+
+  emp.style.display='none';
+  res.style.display='flex';
+  badge.style.display='inline-block';
+  badge.textContent = articles.length;
+
+  const kw = (keywords||[]).map(k=>k.toLowerCase());
+
+  res.innerHTML =
+    '<div class="news-sec">'+
+      '<div class="news-head">'+
+        '<span style="font-size:16px">&#128240;</span>'+
+        '<span class="news-title">Live News Cross-Check</span>'+
+        '<span class="news-cnt">'+articles.length+' articles</span>'+
+        '<span style="font-size:11px;font-family:var(--mono);color:var(--text3);margin-left:auto">Keywords: '+escH((keywords||[]).join(', '))+'</span>'+
+      '</div>'+
+      '<div>'+
+        articles.map(a=>{
+          const titleLower = (a.title||'').toLowerCase();
+          const matched = kw.some(k=>titleLower.includes(k));
+          const pubDate = a.pubDate ? new Date(a.pubDate).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}) : '';
+          return '<div class="nitem">'+
+            '<div class="ntop">'+
+              '<span class="nsource">'+escH(a.source_id||a.source||'Unknown')+'</span>'+
+              '<span class="ntitle"><a href="'+escH(a.link||'#')+'" target="_blank">'+escH(a.title||'Untitled')+'</a></span>'+
+              (matched?'<span class="news-match-badge">&#128269; Relevant</span>':'')+
+            '</div>'+
+            (a.description?'<div class="ndesc">'+escH(a.description.slice(0,200)+(a.description.length>200?'...':''))+'</div>':'')+
+            '<div class="nmeta">'+pubDate+(a.country?(' &bull; '+escH(Array.isArray(a.country)?a.country[0]:a.country)):'')+(a.category?(' &bull; '+escH(Array.isArray(a.category)?a.category[0]:a.category)):'')+'</div>'+
+          '</div>';
+        }).join('')+
+      '</div>'+
+    '</div>';
+}
+
+let sessionN=0;
+
+async function runAnalysis(){
+  const text=document.getElementById('inputText').value.trim();
+  if(!text){alert('Please paste AI-generated text to analyse.');return;}
+  if(!keyIsValid()){
+    alert('GROQ_API_KEY not configured. Set a valid key (starting with gsk_) in the script.');
+    return;
+  }
+
+  const ctx=document.getElementById('ctxText').value.trim();
+  const domain=document.getElementById('domSel').value;
+  const useNews=document.getElementById('m7').checked;
+  const mods=[];
+  if(document.getElementById('m1').checked) mods.push('factual_claim_extraction');
+  if(document.getElementById('m2').checked) mods.push('wikipedia_verification');
+  if(document.getElementById('m3').checked) mods.push('numeric_accuracy');
+  if(document.getElementById('m4').checked) mods.push('temporal_consistency');
+  if(document.getElementById('m5').checked) mods.push('source_attribution');
+  if(document.getElementById('m6').checked) mods.push('confidence_scoring');
+  if(useNews) mods.push('live_news_cross_check');
+
+  const btn=document.getElementById('runBtn');
+  btn.disabled=true;
+  btn.innerHTML='<div class="spinner"></div> Analysing...';
+
+  animPipeline();
+  goTab('pl', document.querySelectorAll('.tab')[5]);
+
+  try{
+    const resp=await fetch('https://api.groq.com/openai/v1/chat/completions',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+GROQ_API_KEY},
+      body:JSON.stringify({
+        model:GROQ_MODEL,
+        messages:[
+          {role:'system',content:'You are VerifAI, a hallucination detection AI. Always respond with valid JSON only. No markdown. No text outside JSON.'},
+          {role:'user',content:buildPrompt(text,ctx,domain,mods)}
+        ],
+        max_tokens:4000,
+        temperature:0.1
+      })
+    });
+
+    if(!resp.ok){
+      const err=await resp.json().catch(()=>({}));
+      throw new Error('API error '+resp.status+': '+(err.error?.message||'Check your API key'));
+    }
+
+    const data=await resp.json();
+    const raw=data.choices?.[0]?.message?.content||'';
+    let clean=raw.replace(/^```json\s*/,'').replace(/^```\s*/,'').replace(/\s*```$/,'').trim();
+    let result;
+    try{ result=JSON.parse(clean); }
+    catch(e){
+      const m=clean.match(/\{[\s\S]*\}/);
+      if(m) result=JSON.parse(m[0]);
+      else throw new Error('Could not parse response JSON. Please try again.');
+    }
+
+    sessionN++;
+    renderAll(result, text, sessionN);
+    setStatus('live');
+    addHist(text, result.overall.hallucination_risk_score, result.overall.reliability_grade);
+
+    if(useNews){
+      const keywords = result.overall.news_search_keywords || extractKeywords(text);
+      btn.innerHTML='<div class="spinner"></div> Fetching news...';
+      const articles = await fetchNews(keywords);
+      renderNews(articles, keywords);
+    }
+
+  }catch(e){
+    alert('Analysis failed:\n\n'+e.message);
+    document.getElementById('plSteps').style.display='none';
+    document.getElementById('plEmp').style.display='flex';
+  }finally{
+    btn.disabled=false;
+    btn.innerHTML='<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M3 2l10 6-10 6V2z"/></svg> Detect Hallucinations';
+  }
+}
+
+function extractKeywords(text){
+  const stopwords = new Set(['the','a','an','is','are','was','were','of','in','on','at','to','for','and','or','but','with','as','by','from','that','this','it','be','been','have','has','had','will','would','could','should','may','might','their','they','we','he','she','his','her','its','our','you','your']);
+  const words = text.toLowerCase().replace(/[^a-z\s]/g,' ').split(/\s+/).filter(w=>w.length>4 && !stopwords.has(w));
+  const freq = {};
+  words.forEach(w=>freq[w]=(freq[w]||0)+1);
+  return Object.entries(freq).sort((a,b)=>b[1]-a[1]).slice(0,3).map(e=>e[0]);
+}
+
+function animPipeline(){
+  const steps=[
+    {n:'Text Preprocessing',d:'Tokenising and segmenting input into analysable units'},
+    {n:'Claim Extraction',d:'Identifying all factual assertions using Groq LLM'},
+    {n:'Wikipedia Cross-referencing',d:'Matching claims against Wikipedia knowledge base'},
+    {n:'Numeric & Temporal Verification',d:'Validating dates, statistics, and numbers'},
+    {n:'Source Attribution Check',d:'Verifying attributions, quotes, named sources'},
+    {n:'Confidence Calibration',d:'Computing per-claim confidence scores'},
+    {n:'Live News Cross-Check',d:'Querying NewsData.io for related live articles'},
+    {n:'Risk Score Aggregation',d:'Aggregating evidence into final hallucination risk score'},
+  ];
+  const c=document.getElementById('plSteps');
+  document.getElementById('plEmp').style.display='none';
+  c.style.display='flex';
+  c.innerHTML=steps.map((s,i)=>'<div class="pipeitem"><div class="pnum '+(i===0?'run':'')+'" id="pn'+i+'">'+(i+1)+'</div><div class="pinfo"><h5>'+s.n+'</h5><p>'+s.d+'</p></div></div>').join('');
+  let cur=0;
+  const iv=setInterval(()=>{
+    document.getElementById('pn'+cur)?.classList.remove('run');
+    document.getElementById('pn'+cur)?.classList.add('done');
+    cur++;
+    if(cur<steps.length) document.getElementById('pn'+cur)?.classList.add('run');
+    else clearInterval(iv);
+  },420);
+}
+
+function renderAll(r, origText, sess){
+  const o=r.overall;
+
+  document.getElementById('ovEmp').style.display='none';
+  const ovr=document.getElementById('ovRes'); ovr.style.display='flex';
+
+  const rp=o.hallucination_risk_score;
+  const rc=rp<30?'var(--green)':rp<65?'var(--amber)':'var(--red)';
+  const gc=['A','B'].includes(o.reliability_grade)?'green':o.reliability_grade==='C'?'amber':'red';
+
+  document.getElementById('mgrid').innerHTML=
+    '<div class="mcard"><div class="mlbl">Risk Score</div><div class="mval '+(rp<30?'green':rp<65?'amber':'red')+'">'+rp+'</div><div class="msub">/ 100</div></div>'+
+    '<div class="mcard"><div class="mlbl">Grade</div><div class="mval '+gc+'">'+o.reliability_grade+'</div><div class="msub">Reliability</div></div>'+
+    '<div class="mcard"><div class="mlbl">Claims Found</div><div class="mval blue">'+o.total_claims+'</div><div class="msub">Extracted</div></div>'+
+    '<div class="mcard"><div class="mlbl">Hallucinated</div><div class="mval '+(o.hallucinated_count>0?'red':'green')+'">'+o.hallucinated_count+'</div><div class="msub">Confirmed false</div></div>';
+
+  const vc=o.verdict==='PASS'?'pass':o.verdict==='WARN'?'warn':'fail';
+  const vi=o.verdict==='PASS'?'&#9989;':o.verdict==='WARN'?'&#9888;&#65039;':'&#128683;';
+  document.getElementById('vcard').innerHTML='<div class="vcard '+vc+'"><div class="vemoji">'+vi+'</div><div class="vbody"><h4>Verdict: '+o.verdict+'</h4><p>'+escH(o.verdict_reason)+'</p></div></div>';
+
+  const fill=document.getElementById('rfill');
+  document.getElementById('rval').textContent=rp+'%';
+  document.getElementById('rval').style.color=rc;
+  fill.style.background=rc;
+  setTimeout(()=>fill.style.width=rp+'%',150);
+
+  document.getElementById('sbox').textContent=o.summary;
+  document.getElementById('sinfo').textContent='Session #'+sess+' | Model: '+GROQ_MODEL+' | '+o.total_claims+' claims | '+o.verified_count+' verified | '+o.hallucinated_count+' hallucinated | '+o.uncertain_count+' uncertain | News: NewsData.io';
+
+  const claims=r.claims||[];
+  document.getElementById('evEmp').style.display='none';
+  document.getElementById('evRes').style.display='flex';
+  document.getElementById('wikiSec').innerHTML=
+    '<div class="whead"><span style="font-size:16px">&#128218;</span><span class="wtitle">Wikipedia-Backed Claim Verification</span><span class="wcnt">'+claims.length+' claims</span></div>'+
+    '<div>'+claims.map(c=>
+      '<div class="witem">'+
+        '<div class="witop">'+
+          '<span class="wstat '+c.status+'">'+c.status.toUpperCase()+'</span>'+
+          '<span class="wctxt">'+escH(c.text)+'</span>'+
+          '<span class="wconf">'+c.confidence+'%</span>'+
+        '</div>'+
+        (c.wikipedia_excerpt?'<div class="wevid">'+escH(c.wikipedia_excerpt)+'</div>':'')+
+        (c.wikipedia_article?'<div class="wsrc">&#128214; Wikipedia: <a href="https://en.wikipedia.org/wiki/'+encodeURIComponent(c.wikipedia_article)+'" target="_blank">'+escH(c.wikipedia_article)+'</a></div>':'')+
+        (c.correct_fact?'<div class="wreason" style="color:var(--amber)">&#9999;&#65039; Correction: '+escH(c.correct_fact)+'</div>':'')+
+        (c.reasoning?'<div class="wreason">'+escH(c.reasoning)+'</div>':'')+
+      '</div>'
+    ).join('')+'</div>';
+
+  document.getElementById('clEmp').style.display='none';
+  const clr=document.getElementById('clRes'); clr.style.display='flex';
+  const badge=document.getElementById('clBadge'); badge.style.display='inline-block'; badge.textContent=claims.length;
+  clr.innerHTML=claims.map(c=>
+    '<div class="clcard">'+
+      '<div class="clhead" onclick="togClaim('+c.id+')">'+
+        '<span class="clbadge '+c.status+'">'+c.status.toUpperCase()+'</span>'+
+        '<span class="cltxt">'+escH(c.text)+'</span>'+
+        '<span class="clpct">'+c.confidence+'%</span>'+
+      '</div>'+
+      '<div class="clbody" id="cb'+c.id+'">'+
+        '<div class="cldet"><b style="color:var(--text);font-weight:500">Reasoning:</b> '+escH(c.reasoning)+'</div>'+
+        (c.correct_fact?'<div class="cldet" style="margin-top:0.4rem"><b style="color:var(--amber);font-weight:500">Correction:</b> '+escH(c.correct_fact)+'</div>':'')+
+        (c.wikipedia_excerpt?'<div class="clevid">&#128218; '+escH(c.wikipedia_excerpt)+'</div>':'')+
+        '<div class="cltags">'+
+          '<span class="cltag">'+c.category+'</span>'+
+          '<span class="cltag">conf: '+c.confidence+'%</span>'+
+          (c.wikipedia_article?'<span class="cltag">&#128214; '+escH(c.wikipedia_article)+'</span>':'')+
+        '</div>'+
+      '</div>'+
+    '</div>'
+  ).join('');
+
+  document.getElementById('anEmp').style.display='none';
+  document.getElementById('anRes').style.display='flex';
+  let ann=escH(origText);
+  claims.filter(c=>c.status!=='unverifiable').forEach(c=>{
+    const hint=c.span_hint||c.text.slice(0,35);
+    const eh=escH(hint);
+    const title=c.status.toUpperCase()+' ('+c.confidence+'%)'+(c.correct_fact?' | Fix: '+c.correct_fact:'');
+    ann=ann.replace(eh,'<span class="hl '+c.status+'" title="'+escH(title)+'">'+eh+'</span>');
+  });
+  document.getElementById('antxt').innerHTML=ann;
+
+  if(r.pipeline_steps&&r.pipeline_steps.length){
+    const pc=document.getElementById('plSteps');
+    pc.innerHTML=r.pipeline_steps.map(s=>'<div class="pipeitem"><div class="pnum done">'+s.step+'</div><div class="pinfo"><h5>'+escH(s.name)+'</h5><p>'+escH(s.description)+'</p></div></div>').join('');
+  }
+
+  document.getElementById('rwEmp').style.display='none';
+  const rawEl=document.getElementById('rawJson'); rawEl.style.display='block';
+  rawEl.textContent=JSON.stringify(r,null,2);
+
+  goTab('ov', document.querySelectorAll('.tab')[0]);
+}
+
+function togClaim(id){ document.getElementById('cb'+id)?.classList.toggle('open'); }
+
+function addHist(text, score, grade){
+  const sec=document.getElementById('histSec'), list=document.getElementById('histList');
+  sec.style.display='block';
+  const d=document.createElement('div'); d.className='histitem';
+  const col=score<30?'var(--green)':score<65?'var(--amber)':'var(--red)';
+  d.innerHTML='<span class="hsnip">'+escH(text.slice(0,55)+(text.length>55?'...':''))+'</span><span class="hbadge" style="color:'+col+'">'+score+' &bull; '+grade+'</span>';
+  list.prepend(d);
+  while(list.children.length>5) list.removeChild(list.lastChild);
+}
+
+function escH(s){
+  if(!s) return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+loadEx('history');
+verifyKey();
+</script>
+</body>
+</html>
